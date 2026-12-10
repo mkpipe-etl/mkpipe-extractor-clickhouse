@@ -139,11 +139,17 @@ class ClickhouseExtractor(BaseExtractor, variant='clickhouse'):
 
             from pyspark.sql import functions as F
 
+            tz_aware = self.resolve_tz_aware(table, spark)
+
+            def _max(col):
+                expr = F.max(F.col(col))
+                return F.unix_micros(expr) if tz_aware else expr
+
             if is_multi:
-                max_expr = F.greatest(*[F.max(F.col(c)) for c in columns])
+                max_expr = F.greatest(*[_max(c) for c in columns])
                 row = df.select(max_expr.alias('max_val')).first()
             else:
-                row = df.agg(F.max(columns[0]).alias('max_val')).first()
+                row = df.agg(_max(columns[0]).alias('max_val')).first()
             last_point_value = (
                 self.format_watermark(row['max_val'], table, spark)
                 if row and row['max_val'] is not None
