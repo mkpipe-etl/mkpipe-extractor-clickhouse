@@ -2,10 +2,10 @@ from setuptools import setup, find_packages
 
 setup(
     name='mkpipe-extractor-clickhouse',
-    version='0.11.1',
+    version='0.11.2',
     license='Apache License 2.0',
     packages=find_packages(exclude=['tests', 'scripts', 'deploy', 'install_jars.py']),
-    install_requires=['mkpipe>=0.36.1'],
+    install_requires=['mkpipe>=0.36.2'],
     include_package_data=True,
     entry_points={
         'mkpipe.extractors': [

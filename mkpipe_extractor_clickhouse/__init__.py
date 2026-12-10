@@ -57,6 +57,13 @@ class ClickhouseExtractor(BaseExtractor, variant='clickhouse'):
         """ClickHouse DateTime/DateTime64 store an instant; server-local DateTime users set iterate_column_tz='naive'."""
         return table.iterate_column_type == 'datetime'
 
+
+    def watermark_literal(self, value, table, spark=None):
+        # ClickHouse DateTime parsing of an explicit offset is version
+        # dependent; toDateTime64(..., 'UTC') is explicit and stable.
+        if value.endswith('+00'):
+            return f"toDateTime64('{value[:-3]}', 6, 'UTC')"
+        return f"'{value}'"
     def extract(
         self, table: TableConfig, spark, last_point: Optional[str] = None
     ) -> ExtractResult:
@@ -98,19 +105,20 @@ class ClickhouseExtractor(BaseExtractor, variant='clickhouse'):
             elif last_point:
                 write_mode = 'append'
                 last_point = self.normalize_watermark(last_point, table, spark)
+                lp_literal = self.watermark_literal(last_point, table, spark)
                 if is_multi:
                     or_parts = []
                     for col in columns:
                         if table.iterate_column_type == 'int':
                             or_parts.append(f'{col} >= {last_point}')
                         else:
-                            or_parts.append(f"{col} >= '{last_point}'")
+                            or_parts.append(f'{col} >= {lp_literal}')
                     filter_clause = 'WHERE ' + ' OR '.join(or_parts)
                 else:
                     if table.iterate_column_type == 'int':
                         filter_clause = f'WHERE {columns[0]} >= {last_point}'
                     else:
-                        filter_clause = f"WHERE {columns[0]} >= '{last_point}'"
+                        filter_clause = f'WHERE {columns[0]} >= {lp_literal}'
             else:
                 write_mode = 'overwrite'
                 filter_clause = 'WHERE 1=1'
