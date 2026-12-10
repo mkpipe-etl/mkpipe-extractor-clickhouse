@@ -53,6 +53,10 @@ class ClickhouseExtractor(BaseExtractor, variant='clickhouse'):
                 return f.read()
         return None
 
+    def detect_tz_aware(self, table, spark):
+        """ClickHouse DateTime/DateTime64 store an instant; server-local DateTime users set iterate_column_tz='naive'."""
+        return table.iterate_column_type == 'datetime'
+
     def extract(
         self, table: TableConfig, spark, last_point: Optional[str] = None
     ) -> ExtractResult:
@@ -93,6 +97,7 @@ class ClickhouseExtractor(BaseExtractor, variant='clickhouse'):
                 write_mode = 'append'
             elif last_point:
                 write_mode = 'append'
+                last_point = self.normalize_watermark(last_point, table, spark)
                 if is_multi:
                     or_parts = []
                     for col in columns:
@@ -132,7 +137,9 @@ class ClickhouseExtractor(BaseExtractor, variant='clickhouse'):
             else:
                 row = df.agg(F.max(columns[0]).alias('max_val')).first()
             last_point_value = (
-                str(row['max_val']) if row and row['max_val'] is not None else None
+                self.format_watermark(row['max_val'], table, spark)
+                if row and row['max_val'] is not None
+                else None
             )
         else:
             write_mode = 'overwrite'
